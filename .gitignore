@@ -1,0 +1,14 @@
+# Secret API keys aur environment files ko GitHub par push hone se rokne ke liye
+.env
+server/.env
+client/.env
+
+# Heavy packages folders (npm install se wapas aa jate hain)
+node_modules/
+server/node_modules/
+client/node_modules/
+
+# Build outputs & Mac system files
+client/dist/
+.DS_Store
+*.log

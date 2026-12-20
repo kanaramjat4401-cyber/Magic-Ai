@@ -1,0 +1,23 @@
+{
+  "name": "magic-ai-server",
+  "version": "1.0.0",
+  "description": "Backend server for Magic AI (Node.js + Express + Neon PostgreSQL)",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "@gradio/client": "^1.14.0",
+    "cloudinary": "^2.5.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "multer": "^2.5.0",
+    "pg": "^8.13.1"
+  }
+}
