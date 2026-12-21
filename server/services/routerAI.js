@@ -135,7 +135,12 @@ Rules:
     if (!res.ok) return fallbackRoute(prompt, images.length);
 
     const data = await res.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const rawText =
+      parts
+        .filter((p) => !p.thought && typeof p.text === "string")
+        .map((p) => p.text)
+        .join("") || "{}";
     const parsed = JSON.parse(rawText);
 
     if (!VALID_INTENTS.has(parsed.intent)) {

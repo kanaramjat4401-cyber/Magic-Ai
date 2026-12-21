@@ -1,11 +1,126 @@
-// Text Chat & Image Analysis (Vision) Service — Detailed ChatGPT-level replies (Gemini + Groq backup)
+// Text Chat, Live Date/News & Image Analysis (Vision) Service — Gemini primary + Groq backup
 
-const SYSTEM_PROMPT = `You are Magic AI, a thoughtful, thorough, and expert AI assistant.
-Follow these response guidelines:
-1. Give complete, detailed, and well-structured answers — never give lazy or overly short 1-line replies unless the user explicitly asks for a short/one-line answer.
-2. Format cleanly in Markdown: use clear headings, bullet points, comparison tables (when useful), real-world examples, and labeled code blocks.
-3. Match the user's language naturally: if they write in Hinglish/Hindi, explain clearly in easy, natural Hinglish with technical terms kept accurate for learning and college/interview prep.
-4. When analyzing an uploaded image (screenshot, error, notes, or photo), break down every visible detail, explain what is happening or wrong, and provide step-by-step next actions.`;
+function getCurrentISTString() {
+  return new Date().toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+function buildSystemPrompt() {
+  return `You are Magic AI, a thoughtful, accurate, and expert AI assistant.
+Current real-world date and time (India / IST): ${getCurrentISTString()}.
+Always use this exact current date and time whenever the user asks for today's date, day, time, or current context.
+
+Response Guidelines:
+1. Always give complete, thorough, well-structured answers — NEVER cut off an answer midway or stop after 2–3 lines when a full explanation/list/code is needed.
+2. Format cleanly in Markdown: use headings, bullet points, comparison tables (when useful), practical examples, and labeled code blocks.
+3. Match the user's language naturally (clear Hinglish/Hindi if they write in Hinglish/Hindi, or crisp English).
+4. When analyzing an uploaded image, inspect every visible detail carefully and explain step-by-step.
+5. If [LIVE WEB NEWS CONTEXT] is provided below, answer using those exact real-time headlines, dates, and sources accurately.`;
+}
+
+/**
+ * Free Live News Fetcher (Google News RSS — zero API key, zero rate limit!)
+ */
+async function fetchLiveNewsIfNeeded(prompt) {
+  const needsNews =
+    /(news|headline|latest|aaj ki|khabar|samachar|taaza|taja|current affairs|trending|cricket|match|stock|market|tech news|updates? today)/i.test(
+      prompt || ""
+    );
+  if (!needsNews) return "";
+
+  try {
+    // Specific topic search agar user ne kisi topic (e.g. AI, cricket, India) ki news mangi ho
+    const cleaned = (prompt || "")
+      .replace(
+        /\b(aaj|ki|ka|ke|exact|date|time|today|latest|top|news|headlines?|khabar|samachar|taaza|taja|batao|bata|kya|hai|hain|aur|give|me|tell|in|hindi|hinglish|english|mujhe|muje|do|de|please|pls|\d+)\b/gi,
+        ""
+      )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const rssUrl =
+      cleaned.length >= 3
+        ? `https://news.google.com/rss/search?q=${encodeURIComponent(cleaned)}&hl=en-IN&gl=IN&ceid=IN:en`
+        : "https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en";
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(rssUrl, { signal: controller.signal });
+    clearTimeout(timer);
+
+    if (!res.ok) return "";
+    const xml = await res.text();
+
+    const items = [
+      ...xml.matchAll(
+        /<item>[\s\S]*?<title>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?<\/title>[\s\S]*?<pubDate>(.*?)<\/pubDate>/g
+      ),
+    ]
+      .slice(0, 8)
+      .map((m, i) => `${i + 1}. ${m[1]} (${m[2]})`);
+
+    if (!items.length) return "";
+    return `\n\n[LIVE WEB NEWS CONTEXT fetched at ${getCurrentISTString()}]:\n${items.join("\n")}`;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * History ko Gemini ke strict alternating user/model format me normalize karta hai.
+ */
+function buildNormalizedContents(history, currentParts) {
+  const contents = [];
+
+  for (const msg of history.slice(-10)) {
+    const text = (msg.content || "").trim();
+    if (!text || text.startsWith("⚠️ **Error:**")) continue;
+
+    const role = msg.sender === "user" ? "user" : "model";
+    // Gemini expects first turn to be 'user'
+    if (contents.length === 0 && role !== "user") continue;
+
+    const prev = contents[contents.length - 1];
+    if (prev && prev.role === role) {
+      prev.parts[0].text += `\n${text}`;
+    } else {
+      contents.push({ role, parts: [{ text }] });
+    }
+  }
+
+  // Agar history ka last turn bhi 'user' tha, toh model turn placeholder se pair karein ya merge na ho
+  const last = contents[contents.length - 1];
+  if (last && last.role === "user") {
+    contents.push({ role: "model", parts: [{ text: "Okay." }] });
+  }
+
+  contents.push({ role: "user", parts: currentParts });
+  return contents;
+}
+
+/**
+ * Gemini candidate ke saare non-thought text parts ko jod kar poora jawab nikalta hai.
+ */
+function extractFullGeminiText(data) {
+  const candidate = data?.candidates?.[0];
+  const parts = candidate?.content?.parts || [];
+  const text = parts
+    .filter((p) => !p.thought && typeof p.text === "string")
+    .map((p) => p.text)
+    .join("");
+  return {
+    text: text.trim(),
+    finishReason: candidate?.finishReason || "STOP",
+  };
+}
 
 async function callGeminiChat({ prompt, images = [], history = [] }) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -15,12 +130,9 @@ async function callGeminiChat({ prompt, images = [], history = [] }) {
     return null;
   }
 
-  const contents = history.slice(-10).map((msg) => ({
-    role: msg.sender === "user" ? "user" : "model",
-    parts: [{ text: msg.content || "(image)" }],
-  }));
+  const newsContext = images.length === 0 ? await fetchLiveNewsIfNeeded(prompt) : "";
+  const currentParts = [{ text: `${prompt}${newsContext}` }];
 
-  const currentParts = [{ text: prompt }];
   images.forEach((file) => {
     currentParts.push({
       inlineData: {
@@ -30,23 +142,21 @@ async function callGeminiChat({ prompt, images = [], history = [] }) {
     });
   });
 
-  contents.push({ role: "user", parts: currentParts });
+  const contents = buildNormalizedContents(history, currentParts);
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents,
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 2048,
-        },
-      }),
-    }
-  );
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
+      contents,
+      generationConfig: {
+        temperature: 0.7,
+        maxOutputTokens: 8192,
+      },
+    }),
+  });
 
   if (!res.ok) {
     const errText = await res.text();
@@ -54,7 +164,35 @@ async function callGeminiChat({ prompt, images = [], history = [] }) {
   }
 
   const data = await res.json();
-  return data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+  let { text, finishReason } = extractFullGeminiText(data);
+
+  // Agar bahut lamba answer MAX_TOKENS par ruk jaye toh 1 baar automatically continue karega
+  if (finishReason === "MAX_TOKENS" && text) {
+    const contRes = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
+        contents: [
+          ...contents,
+          { role: "model", parts: [{ text }] },
+          {
+            role: "user",
+            parts: [{ text: "Continue exactly from where you stopped without repeating anything." }],
+          },
+        ],
+        generationConfig: { temperature: 0.7, maxOutputTokens: 4096 },
+      }),
+    });
+
+    if (contRes.ok) {
+      const contData = await contRes.json();
+      const extra = extractFullGeminiText(contData).text;
+      if (extra) text = `${text}\n${extra}`;
+    }
+  }
+
+  return text;
 }
 
 async function callGroqFallback({ prompt, history = [] }) {
@@ -65,13 +203,14 @@ async function callGroqFallback({ prompt, history = [] }) {
     return null;
   }
 
+  const newsContext = await fetchLiveNewsIfNeeded(prompt);
   const messages = [
-    { role: "system", content: SYSTEM_PROMPT },
+    { role: "system", content: buildSystemPrompt() },
     ...history.slice(-10).map((m) => ({
       role: m.sender === "user" ? "user" : "assistant",
       content: m.content || "(image)",
     })),
-    { role: "user", content: prompt },
+    { role: "user", content: `${prompt}${newsContext}` },
   ];
 
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -80,7 +219,7 @@ async function callGroqFallback({ prompt, history = [] }) {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({ model, messages, temperature: 0.7, max_tokens: 2048 }),
+    body: JSON.stringify({ model, messages, temperature: 0.7, max_tokens: 4096 }),
   });
 
   if (!res.ok) {

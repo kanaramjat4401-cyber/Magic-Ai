@@ -66,7 +66,10 @@ router.post("/", upload.array("images", 2), async (req, res) => {
       prompt || (files.length === 1 ? "Is photo ko detail me analyze karo." : "Photo 1 ke style me Photo 2 wala face lagao.");
 
     // 1. Chat thread create ya load karo
-    let chatTitle = effectivePrompt.slice(0, 38);
+    let chatTitle =
+      effectivePrompt.length > 38
+        ? effectivePrompt.slice(0, 38) + "..."
+        : effectivePrompt;
     let history = [];
 
     if (!pool) {

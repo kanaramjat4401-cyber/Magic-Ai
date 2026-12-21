@@ -39,16 +39,6 @@ export default function App() {
     localStorage.setItem("magic_ai_theme", theme);
   }, [theme]);
 
-  // Backend health ping (Render cold-start ko background me wake up karne ke liye)
-  useEffect(() => {
-    checkHealth()
-      .then((res) => {
-        setServerStatus("ready");
-        if (res?.database) setStorageType(res.database);
-      })
-      .catch(() => setServerStatus("offline"));
-  }, []);
-
   // Sidebar Chat History load / search
   const loadChats = useCallback(async (query = "") => {
     try {
@@ -59,6 +49,26 @@ export default function App() {
       // Initial load silent fail handle
     }
   }, []);
+
+  // Backend health ping (Render cold-start wake up hote hi sidebar history auto-reload karega)
+  useEffect(() => {
+    let cancelled = false;
+    async function ping() {
+      try {
+        const res = await checkHealth();
+        if (cancelled) return;
+        setServerStatus("ready");
+        if (res?.database) setStorageType(res.database);
+        loadChats("");
+      } catch {
+        if (!cancelled) setServerStatus("offline");
+      }
+    }
+    ping();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadChats]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
