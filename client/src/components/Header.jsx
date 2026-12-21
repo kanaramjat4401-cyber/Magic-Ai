@@ -1,11 +1,13 @@
-// Top Header Bar — Left me Sidebar Toggle + Magic AI Logo, Right me Dark/Light Theme Toggle
-import { Menu, Sun, Moon } from "lucide-react";
+// Top Header Bar — Left me Sidebar Toggle + Magic AI Logo, Right me Export & Dark/Light Theme Toggle
+import { Menu, Sun, Moon, FileDown } from "lucide-react";
 
 export default function Header({
   activeTitle,
   theme,
   onToggleTheme,
   onToggleSidebar,
+  onExportChat,
+  hasMessages,
   serverStatus,
 }) {
   return (
@@ -69,6 +71,22 @@ export default function Header({
           >
             Waking server...
           </span>
+        )}
+
+        {hasMessages && (
+          <button
+            onClick={onExportChat}
+            title="Download Chat as Notes (.md)"
+            className="px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
+            style={{
+              backgroundColor: "var(--surface-2)",
+              borderColor: "var(--border)",
+              color: "var(--text)",
+            }}
+          >
+            <FileDown size={14} />
+            <span className="hidden sm:inline">Export</span>
+          </button>
         )}
 
         {/* Dark / Light Mode Toggle Button */}

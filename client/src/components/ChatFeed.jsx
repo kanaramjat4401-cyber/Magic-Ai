@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Copy, Check, Download, Sparkles, ChevronDown, ChevronUp } from "lucide-react";
+import { Copy, Check, Download, Sparkles, ChevronDown, ChevronUp, Volume2, Square, RotateCw } from "lucide-react";
 
 function CodeBlock({ className, children }) {
   const [copied, setCopied] = useState(false);
@@ -140,9 +140,16 @@ const STARTER_PROMPTS = [
   },
 ];
 
-export default function ChatFeed({ messages, isLoading, onUseStarter }) {
+export default function ChatFeed({
+  messages,
+  isLoading,
+  loadingPhotoCount = 0,
+  onUseStarter,
+  onRegenerate,
+}) {
   const bottomRef = useRef(null);
   const [copiedMsgId, setCopiedMsgId] = useState(null);
+  const [speakingMsgId, setSpeakingMsgId] = useState(null);
   const [elapsedSec, setElapsedSec] = useState(0);
 
   useEffect(() => {
@@ -158,11 +165,40 @@ export default function ChatFeed({ messages, isLoading, onUseStarter }) {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
 
+  useEffect(() => {
+    return () => {
+      window.speechSynthesis?.cancel();
+    };
+  }, []);
+
   function copyAnswer(id, text) {
     navigator.clipboard.writeText(text);
     setCopiedMsgId(id);
     setTimeout(() => setCopiedMsgId(null), 1800);
   }
+
+  function toggleSpeak(id, text) {
+    if (!window.speechSynthesis) {
+      alert("Text-to-Speech aapke browser me supported nahi hai.");
+      return;
+    }
+    if (speakingMsgId === id) {
+      window.speechSynthesis.cancel();
+      setSpeakingMsgId(null);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const cleanText = text.replace(/[#*`>_~-]/g, " ").replace(/\s+/g, " ").trim();
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.lang = "en-IN";
+    utterance.rate = 1.0;
+    utterance.onend = () => setSpeakingMsgId(null);
+    utterance.onerror = () => setSpeakingMsgId(null);
+    setSpeakingMsgId(id);
+    window.speechSynthesis.speak(utterance);
+  }
+
+  const lastAiId = [...messages].reverse().find((m) => m.sender === "ai")?.id;
 
   return (
     <section className="flex-1 overflow-y-auto px-4 py-6">
@@ -280,10 +316,10 @@ export default function ChatFeed({ messages, isLoading, onUseStarter }) {
                     ))}
                 </div>
 
-                {/* AI Metadata & Copy Action */}
+                {/* AI Metadata & Action Buttons (Copy, Listen, Regenerate) */}
                 {!isUser && (
                   <div
-                    className="flex items-center gap-3 px-1 text-[11px]"
+                    className="flex flex-wrap items-center gap-3 px-1 text-[11px]"
                     style={{ color: "var(--muted)" }}
                   >
                     {msg.route_type && (
@@ -304,6 +340,27 @@ export default function ChatFeed({ messages, isLoading, onUseStarter }) {
                       {copiedMsgId === msg.id ? <Check size={11} /> : <Copy size={11} />}
                       <span>{copiedMsgId === msg.id ? "Copied" : "Copy"}</span>
                     </button>
+
+                    <button
+                      onClick={() => toggleSpeak(msg.id, msg.content)}
+                      className="flex items-center gap-1 cursor-pointer hover:opacity-80"
+                      style={{
+                        color: speakingMsgId === msg.id ? "var(--accent)" : "var(--muted)",
+                      }}
+                    >
+                      {speakingMsgId === msg.id ? <Square size={10} /> : <Volume2 size={11} />}
+                      <span>{speakingMsgId === msg.id ? "Stop" : "Listen"}</span>
+                    </button>
+
+                    {msg.id === lastAiId && !isLoading && onRegenerate && (
+                      <button
+                        onClick={onRegenerate}
+                        className="flex items-center gap-1 cursor-pointer hover:opacity-80"
+                      >
+                        <RotateCw size={11} />
+                        <span>Regenerate</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -311,23 +368,36 @@ export default function ChatFeed({ messages, isLoading, onUseStarter }) {
           })
         )}
 
-        {/* Loading indicator */}
+        {/* Sleek Animated Loader */}
         {isLoading && (
           <div
-            className="rounded-2xl px-4 py-3 border text-sm flex items-center gap-2.5 w-fit"
+            className="rounded-2xl px-4 py-3 border text-xs sm:text-sm flex items-center gap-3 w-fit"
             style={{
               backgroundColor: "var(--surface)",
               borderColor: "var(--border)",
               color: "var(--muted)",
             }}
           >
-            <span
-              className="w-2.5 h-2.5 rounded-full animate-pulse"
-              style={{ backgroundColor: "var(--accent)" }}
-            />
+            <div
+              className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+              style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+            >
+              <Sparkles size={14} className="animate-pulse" />
+            </div>
+
+            <div className="dot-wave flex items-center gap-1">
+              <span />
+              <span />
+              <span />
+            </div>
+
             <span>
-              Magic AI kaam kar raha hai...
-              {elapsedSec > 2 && ` (${elapsedSec}s${elapsedSec >= 10 ? " — Face/Image GPU queue me thoda time lag sakta hai" : ""})`}
+              {loadingPhotoCount >= 2
+                ? "Face-Lock & Reference merge ho raha hai"
+                : loadingPhotoCount === 1
+                  ? "Photo analyze / process ho rahi hai"
+                  : "Jawab taiyar ho raha hai"}
+              {elapsedSec > 1 && ` (${elapsedSec}s)`}
             </span>
           </div>
         )}

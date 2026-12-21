@@ -31,6 +31,7 @@ export default function App() {
   const [inputText, setInputText] = useState("");
   const [attachedFiles, setAttachedFiles] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingPhotoCount, setLoadingPhotoCount] = useState(0);
   const [cameraOpen, setCameraOpen] = useState(false);
 
   // Dark / Light Theme apply + save in localStorage
@@ -127,15 +128,11 @@ export default function App() {
     setAttachedFiles((prev) => [...prev, compressed].slice(0, 2));
   }
 
-  async function handleSend() {
+  async function sendPromptText(promptToSend, filesToSend = []) {
     if (isLoading) return;
-    if (!inputText.trim() && attachedFiles.length === 0) return;
+    if (!promptToSend && filesToSend.length === 0) return;
 
-    const promptToSend = inputText.trim();
-    const filesToSend = [...attachedFiles];
-
-    setInputText("");
-    setAttachedFiles([]);
+    setLoadingPhotoCount(filesToSend.length);
     setIsLoading(true);
 
     // Instant UI feedback ke liye optimistic user bubble dikhate hain
@@ -182,7 +179,42 @@ export default function App() {
       ]);
     } finally {
       setIsLoading(false);
+      setLoadingPhotoCount(0);
     }
+  }
+
+  async function handleSend() {
+    if (isLoading) return;
+    if (!inputText.trim() && attachedFiles.length === 0) return;
+    const promptToSend = inputText.trim();
+    const filesToSend = [...attachedFiles];
+    setInputText("");
+    setAttachedFiles([]);
+    await sendPromptText(promptToSend, filesToSend);
+  }
+
+  async function handleRegenerate() {
+    const lastUserMsg = [...messages].reverse().find((m) => m.sender === "user");
+    if (!lastUserMsg) return;
+    await sendPromptText(lastUserMsg.content, []);
+  }
+
+  function handleExportChat() {
+    if (!messages.length) return;
+    const lines = [
+      `# ${activeTitle || "Magic AI Chat"}`,
+      "",
+      ...messages.map(
+        (m) => `### ${m.sender === "user" ? "User" : "Magic AI"}\n${m.content}\n`
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(activeTitle || "magic-ai-chat").replace(/[^a-z0-9-_]/gi, "_")}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -209,13 +241,17 @@ export default function App() {
           theme={theme}
           onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
           onToggleSidebar={() => setSidebarOpen((o) => !o)}
+          onExportChat={handleExportChat}
+          hasMessages={messages.length > 0}
           serverStatus={serverStatus}
         />
 
         <ChatFeed
           messages={messages}
           isLoading={isLoading}
+          loadingPhotoCount={loadingPhotoCount}
           onUseStarter={(text) => setInputText(text)}
+          onRegenerate={handleRegenerate}
         />
 
         <Composer

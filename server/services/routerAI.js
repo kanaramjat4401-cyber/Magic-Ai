@@ -9,12 +9,16 @@ const VALID_INTENTS = new Set([
 
 function fallbackRoute(prompt, imageCount) {
   const text = (prompt || "").toLowerCase();
-  const wantsImage =
-    /(banao|bana|banva|generate|create|draw|edit|face|lagao|laga|swap|portrait|selfie|style|convert|make an image|make a photo)/.test(
+  const explicitCreateImage =
+    /(image banao|photo banao|pic banao|tasveer banao|picture banao|generate an? image|create an? image|draw an?|make an? image|make a photo|generate a photo)/i.test(
+      text
+    );
+  const wantsEditWithPhoto =
+    /(banao|bana|banva|generate|create|draw|edit|face|lagao|laga|swap|portrait|style|convert)/i.test(
       text
     );
   const wantsAnalyze =
-    /(kya|error|explain|batao|samjhao|read|check|analyze|likha|describe|what is|fix)/.test(
+    /(kya|error|explain|batao|samjhao|read|check|analyze|likha|describe|what is|fix|kaise|kisne|who|when)/i.test(
       text
     );
 
@@ -31,7 +35,7 @@ function fallbackRoute(prompt, imageCount) {
   }
 
   if (imageCount === 1) {
-    if (wantsImage && !wantsAnalyze) {
+    if (wantsEditWithPhoto && !wantsAnalyze) {
       return {
         intent: "face_or_ref",
         referenceIndex: null,
@@ -49,7 +53,8 @@ function fallbackRoute(prompt, imageCount) {
     };
   }
 
-  if (wantsImage && !wantsAnalyze) {
+  // 0 photos par sirf tab image generate karo jab user clearly naya image banane ka command de
+  if (explicitCreateImage && !wantsAnalyze) {
     return {
       intent: "generate_image",
       referenceIndex: null,
@@ -94,11 +99,12 @@ Return ONLY valid JSON:
   "reason": "short 1-line reason"
 }
 Rules:
-- 0 photos + normal question/coding/chat -> "chat", enhancedPrompt: null
-- 0 photos + draw/create/generate photo -> "generate_image", enhancedPrompt: vivid 45-65 word English photorealistic prompt (lighting, lens, composition, textures)
+- 0 photos + ANY question, conversation, coding, news, date, creator info ("kisne banaya"), or asking ABOUT face/image concepts -> ALWAYS "chat", enhancedPrompt: null, faceIndex: null, referenceIndex: null
+- 0 photos + ONLY when explicitly commanding to draw/create/generate a new visual picture -> "generate_image", enhancedPrompt: vivid 45-65 word English photorealistic prompt
 - 1 photo + ask/read/explain/debug -> "analyze_image", enhancedPrompt: null
 - 1 photo + edit/restyle/make photo keeping face -> "face_or_ref" (faceIndex: 0), enhancedPrompt: vivid 45-65 word English prompt describing the new scene/outfit
-- 2 photos -> "face_or_ref": identify close-up person's face ("faceIndex") and pose/style target ("referenceIndex") from user text & images, plus enhancedPrompt.`;
+- 2 photos -> "face_or_ref": identify close-up person's face ("faceIndex") and pose/style target ("referenceIndex") from user text & images, plus enhancedPrompt.
+IMPORTANT: NEVER return "face_or_ref" when Attached photos count is 0!`;
 
   const parts = [
     {
@@ -147,13 +153,18 @@ Rules:
       return fallbackRoute(prompt, images.length);
     }
 
+    const finalIntent =
+      images.length === 0 && parsed.intent === "face_or_ref"
+        ? "chat"
+        : parsed.intent;
+
     return {
-      intent: parsed.intent,
+      intent: finalIntent,
       faceIndex: Number.isInteger(parsed.faceIndex) ? parsed.faceIndex : null,
       referenceIndex: Number.isInteger(parsed.referenceIndex)
         ? parsed.referenceIndex
         : null,
-      enhancedPrompt: parsed.enhancedPrompt || null,
+      enhancedPrompt: finalIntent === "chat" ? null : parsed.enhancedPrompt || null,
       reason: parsed.reason || "Routed by Gemini",
     };
   } catch {
