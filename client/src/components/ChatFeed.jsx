@@ -201,7 +201,7 @@ export default function ChatFeed({
   const lastAiId = [...messages].reverse().find((m) => m.sender === "ai")?.id;
 
   return (
-    <section className="flex-1 overflow-y-auto px-4 py-6">
+    <section className="flex-1 min-h-0 overflow-y-auto px-4 py-6">
       <div className="max-w-3xl mx-auto flex flex-col gap-5">
         {messages.length === 0 && !isLoading ? (
           <div className="mt-8 sm:mt-14 text-center flex flex-col items-center gap-4">

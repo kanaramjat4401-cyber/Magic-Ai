@@ -218,7 +218,7 @@ export default function App() {
   }
 
   return (
-    <div className="h-screen w-screen flex overflow-hidden">
+    <div className="h-dvh w-full flex overflow-hidden">
       <Sidebar
         isOpen={sidebarOpen}
         onCloseMobile={() => {
@@ -235,7 +235,7 @@ export default function App() {
         storageType={storageType}
       />
 
-      <div className="flex-1 flex flex-col min-w-0 h-full">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden">
         <Header
           activeTitle={activeTitle}
           theme={theme}

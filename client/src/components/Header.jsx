@@ -12,7 +12,7 @@ export default function Header({
 }) {
   return (
     <header
-      className="h-14 shrink-0 px-4 flex items-center justify-between gap-3 border-b"
+      className="h-14 shrink-0 sticky top-0 z-20 px-4 flex items-center justify-between gap-3 border-b"
       style={{
         backgroundColor: "var(--surface)",
         borderColor: "var(--border)",
