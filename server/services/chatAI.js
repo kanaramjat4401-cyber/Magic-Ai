@@ -266,6 +266,5 @@ export async function generateChatOrVisionReply({ prompt, images = [], history =
     provider: "Setup Required",
     text:
       "### Magic AI Demo Mode Active\n\n" +
-      "Aapka message aur UI flow bilkul sahi kaam kar raha hai! Real AI answers pane ke liye `server/.env` file me free `GEMINI_API_KEY` (from `aistudio.google.com`) aur backup ke liye `GROQ_API_KEY` paste karke server restart kar dein.",
-  };
+"server Error: No valid API keys found for Gemini or Groq."  };
 }
