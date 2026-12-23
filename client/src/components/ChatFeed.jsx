@@ -392,12 +392,7 @@ export default function ChatFeed({
             </div>
 
             <span>
-              {loadingPhotoCount >= 2
-                ? "Face-Lock & Reference merge ho raha hai"
-                : loadingPhotoCount === 1
-                  ? "Photo analyze / process ho rahi hai"
-                  : "Jawab taiyar ho raha hai"}
-              {elapsedSec > 1 && ` (${elapsedSec}s)`}
+              Working...{elapsedSec > 0 ? ` (${elapsedSec}s)` : ""}
             </span>
           </div>
         )}

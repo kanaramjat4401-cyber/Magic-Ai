@@ -82,23 +82,32 @@ User request: "${userPrompt}"`,
   });
 
   try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           contents: [{ role: "user", parts }],
-          generationConfig: { temperature: 0.6 },
+          generationConfig: { temperature: 0.6, maxOutputTokens: 160 },
         }),
       }
     );
+    clearTimeout(timer);
     if (!res.ok) throw new Error(`Gemini enhancer ${res.status}`);
     const data = await res.json();
-    const enhanced = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    return enhanced || userPrompt;
+    const respParts = data?.candidates?.[0]?.content?.parts || [];
+    const enhanced = respParts
+      .filter((p) => !p.thought && typeof p.text === "string")
+      .map((p) => p.text)
+      .join("")
+      .trim();
+    return enhanced || `${userPrompt}, photorealistic, natural lighting, 8k`;
   } catch {
-    return `${userPrompt}, realistic lighting, sharp focus, high resolution`;
+    return `${userPrompt}, photorealistic, natural lighting, sharp focus, high resolution`;
   }
 }
 
@@ -119,14 +128,18 @@ async function generateWithCloudflareFlux(prompt) {
   }
 
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/black-forest-labs/flux-1-schnell`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
   const res = await fetch(url, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiToken}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ prompt, steps: 6 }),
+    signal: controller.signal,
+    body: JSON.stringify({ prompt, steps: 4 }),
   });
+  clearTimeout(timer);
 
   if (!res.ok) {
     const err = await res.text();
@@ -232,6 +245,7 @@ async function tryInstantID(prompt, faceFile, refFile) {
  */
 export async function generateNormalImageFlow(userPrompt, preEnhancedPrompt = null) {
   const enhancedPrompt = preEnhancedPrompt || (await enhancePrompt(userPrompt));
+  let fluxError = "";
   try {
     const generated = await generateWithCloudflareFlux(enhancedPrompt);
     if (generated) {
@@ -244,14 +258,17 @@ export async function generateNormalImageFlow(userPrompt, preEnhancedPrompt = nu
       };
     }
   } catch (err) {
+    fluxError = err.message;
     console.warn("⚠️ Cloudflare FLUX error:", err.message);
   }
 
   return {
     imageUrl: createDemoPreviewSvg(userPrompt),
     enhancedPrompt,
-    provider: "Demo Preview (Keys Pending)",
-    note: "Real image ke liye `server/.env` me `CLOUDFLARE_ACCOUNT_ID` aur `CLOUDFLARE_API_TOKEN` add karein.",
+    provider: fluxError ? "Image Service Busy" : "Demo Preview (Keys Pending)",
+    note: fluxError
+      ? `⚠️ Image generation temporarily failed (${fluxError}). Please try again.`
+      : "Real image ke liye `server/.env` me `CLOUDFLARE_ACCOUNT_ID` aur `CLOUDFLARE_API_TOKEN` add karein.",
   };
 }
 

@@ -31,7 +31,7 @@ Response & Formatting Guidelines:
    - Use blockquotes (>) for Pro Tips, Viva Highlights, or Summary takeaways.
    - Always label code blocks with their language (e.g., \`\`\`javascript).
    *(For simple greetings like "hi"/"hello", keep your greeting short, warm, and natural without unnecessary walls of text.)*
-2. Always give complete, thorough, well-structured answers — NEVER cut off an answer midway or stop after 2–3 lines when a full explanation/list/code is needed.
+2. Keep answers crisp, structured, and fast — give complete steps/lists/code without unnecessary fluff, and NEVER cut off midway.
 3. Match the user's language naturally (clear Hinglish/Hindi if they write in Hinglish/Hindi, or crisp English).
 4. When analyzing an uploaded image, inspect every visible detail carefully and explain step-by-step.
 5. If [LIVE WEB NEWS CONTEXT] is provided below, answer using those exact real-time headlines, dates, and sources accurately.`;
@@ -156,9 +156,12 @@ async function callGeminiChat({ prompt, images = [], history = [] }) {
   const contents = buildNormalizedContents(history, currentParts);
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal: controller.signal,
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
       contents,
@@ -168,6 +171,7 @@ async function callGeminiChat({ prompt, images = [], history = [] }) {
       },
     }),
   });
+  clearTimeout(timer);
 
   if (!res.ok) {
     const errText = await res.text();
