@@ -1,7 +1,7 @@
 // Main AI Ask Route — Ek single endpoint jo 0, 1, ya 2 photos + text lekar khud route karta hai
 import express from "express";
 import multer from "multer";
-import { getPool, markDbDown } from "../config/db.js";
+import { ensureDbReady, markDbDown } from "../config/db.js";
 import { uploadBufferToCloudinary } from "../config/cloudinary.js";
 import { createMemoryChat, getMemoryChat, addMemoryMessage } from "../config/memoryStore.js";
 import { routeIntent } from "../services/routerAI.js";
@@ -20,7 +20,7 @@ const upload = multer({
  * Helper: DB (Neon SQL) ya Memory Store me message save karne ke liye
  */
 async function saveMessage({ chatId, sender, routeType, content, imageUrls, enhancedPrompt }) {
-  const db = getPool();
+  const db = await ensureDbReady();
   if (!db) {
     return addMemoryMessage(chatId, {
       sender,
@@ -84,7 +84,7 @@ router.post("/", upload.array("images", 2), async (req, res) => {
         : effectivePrompt;
     let history = [];
 
-    const db = getPool();
+    const db = await ensureDbReady();
     if (!db) {
       let chat = chatId ? getMemoryChat(chatId, workspaceId) : null;
       if (!chat) {

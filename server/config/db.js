@@ -25,9 +25,20 @@ if (pool) {
 }
 
 let dbReady = false;
+let lastRetryAt = 0;
 
 export function getPool() {
   return pool && dbReady ? pool : null;
+}
+
+export async function ensureDbReady() {
+  if (!pool) return null;
+  if (dbReady) return pool;
+  const now = Date.now();
+  if (now - lastRetryAt < 30000) return null;
+  lastRetryAt = now;
+  const ok = await initDB();
+  return ok ? pool : null;
 }
 
 export function markDbDown(err) {

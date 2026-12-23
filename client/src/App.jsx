@@ -33,6 +33,7 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [loadingPhotoCount, setLoadingPhotoCount] = useState(0);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [focusTrigger, setFocusTrigger] = useState(0);
 
   // Dark / Light Theme apply + save in localStorage
   useEffect(() => {
@@ -250,7 +251,10 @@ export default function App() {
           messages={messages}
           isLoading={isLoading}
           loadingPhotoCount={loadingPhotoCount}
-          onUseStarter={(text) => setInputText(text)}
+          onUseStarter={(text) => {
+            setInputText(text);
+            setFocusTrigger((n) => n + 1);
+          }}
           onRegenerate={handleRegenerate}
         />
 
@@ -267,6 +271,7 @@ export default function App() {
           onOpenCamera={() => setCameraOpen(true)}
           onSend={handleSend}
           isLoading={isLoading}
+          focusTrigger={focusTrigger}
         />
       </div>
 

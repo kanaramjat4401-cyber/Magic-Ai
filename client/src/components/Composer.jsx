@@ -12,6 +12,7 @@ export default function Composer({
   onOpenCamera,
   onSend,
   isLoading,
+  focusTrigger,
 }) {
   const fileInputRef = useRef(null);
   const textareaRef = useRef(null);
@@ -34,6 +35,16 @@ export default function Composer({
     el.style.height = "auto";
     el.style.height = Math.min(el.scrollHeight, 130) + "px";
   }, [inputText]);
+
+  // Starter card click hone par cursor box ke end me focus karne ke liye
+  useEffect(() => {
+    if (!focusTrigger) return;
+    const el = textareaRef.current;
+    if (!el) return;
+    el.focus();
+    const len = el.value.length;
+    el.setSelectionRange(len, len);
+  }, [focusTrigger]);
 
   async function handleFileSelect(e) {
     const selected = Array.from(e.target.files || []);
@@ -68,7 +79,11 @@ export default function Composer({
       }
     };
 
-    recognition.start();
+    try {
+      recognition.start();
+    } catch {
+      setIsListening(false);
+    }
   }
 
   function handleKeyDown(e) {

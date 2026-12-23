@@ -120,23 +120,23 @@ function GeneratedImageCard({ url, enhancedPrompt }) {
 const STARTER_PROMPTS = [
   {
     title: "💬 Smart Chat & Coding",
-    desc: "Seedha sawal puchho Hinglish ya English me",
-    prompt: "Express aur PostgreSQL ko connect karne ka simple tarika samjhao.",
+    desc: "Topic ya coding sawal aage khud likhein",
+    prompt: "Samjhao: ",
   },
   {
     title: "🎨 Create HD Image",
-    desc: "Short idea likho — Magic AI khud prompt enhance karega",
-    prompt: "Sunset ke waqt Pahadi cafe par garam chai ke cup ki realistic photo banao.",
+    desc: "Jo photo banani hai uska naam aage likhein",
+    prompt: "Image banao: ",
   },
   {
     title: "🔍 Upload & Analyze",
-    desc: "📎 se koi screenshot ya notes bhej kar samjho",
-    prompt: "Is photo ko detail me analyze karke samjhao.",
+    desc: "📎 se photo lagakar apna sawal aage likhein",
+    prompt: "Is photo me ",
   },
   {
     title: "🧑 Same Face + Reference",
-    desc: "2 photos attach karo (Reference + Apna Face) aur likho",
-    prompt: "Photo 1 ke outfit aur background me Photo 2 wala face lagakar photo banao.",
+    desc: "2 photos attach karein (Reference + Face) aur scene likhein",
+    prompt: "Photo 1 ke style me Photo 2 wala face lagao: ",
   },
 ];
 

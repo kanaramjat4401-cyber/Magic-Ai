@@ -76,7 +76,14 @@ export async function sendAskRequest({ chatId, prompt, files = [] }) {
     body: form,
   });
 
-  const data = await res.json();
+  const rawText = await res.text();
+  let data = null;
+  try {
+    data = JSON.parse(rawText);
+  } catch {
+    throw new Error("Server waking up ya temporarily busy hai — 5–10 sec baad dobara Send karein.");
+  }
+
   if (!res.ok) {
     throw new Error(data?.error || "Request failed");
   }

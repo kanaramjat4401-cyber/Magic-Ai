@@ -56,6 +56,9 @@ app.use("/api/ask", aiRoutes);
 // Global error handler (Multer file size errors wagera cleanly dikhane ke liye)
 app.use((err, req, res, next) => {
   console.error("Server Error:", err.message);
+  if (err.code === "LIMIT_FILE_SIZE") {
+    return res.status(400).json({ error: "Photo 8 MB se badi hai — chhoti photo attach karein." });
+  }
   res.status(400).json({ error: err.message || "Bad Request" });
 });
 

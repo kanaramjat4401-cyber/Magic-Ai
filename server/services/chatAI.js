@@ -156,22 +156,31 @@ async function callGeminiChat({ prompt, images = [], history = [] }) {
   const contents = buildNormalizedContents(history, currentParts);
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25000);
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal: controller.signal,
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
-      contents,
-      generationConfig: {
-        temperature: 0.7,
-        maxOutputTokens: 8192,
-      },
-    }),
-  });
-  clearTimeout(timer);
+  async function sendGeminiOnce() {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
+        contents,
+        generationConfig: {
+          temperature: 0.7,
+          maxOutputTokens: 8192,
+        },
+      }),
+    });
+    clearTimeout(timer);
+    return res;
+  }
+
+  let res = await sendGeminiOnce();
+  if (res.status === 429 || res.status === 503) {
+    await new Promise((r) => setTimeout(r, 1500));
+    res = await sendGeminiOnce();
+  }
 
   if (!res.ok) {
     const errText = await res.text();
@@ -246,12 +255,14 @@ async function callGroqFallback({ prompt, history = [] }) {
 }
 
 export async function generateChatOrVisionReply({ prompt, images = [], history = [] }) {
+  let geminiError = "";
   try {
     const geminiReply = await callGeminiChat({ prompt, images, history });
     if (geminiReply) {
       return { text: geminiReply, provider: images.length ? "Gemini Vision" : "Gemini AI" };
     }
   } catch (err) {
+    geminiError = err.message;
     console.warn("⚠️ Gemini chat fallback triggered:", err.message);
   }
 
@@ -266,9 +277,15 @@ export async function generateChatOrVisionReply({ prompt, images = [], history =
     }
   }
 
+  if (geminiError) {
+    return {
+      provider: "Gemini Busy",
+      text: "⏳ **AI abhi temporarily busy / rate-limit par hai.** Please 10–15 seconds baad dobara try karein!",
+    };
+  }
+
   return {
     provider: "Setup Required",
-    text:
-      "### Magic AI Demo Mode Active\n\n" +
-"server Error: No valid API keys found for Gemini or Groq."  };
+    text: "server Error: No valid API keys found for Gemini or Groq.",
+  };
 }

@@ -16,7 +16,7 @@ function isExplanatoryQuestion(text) {
 function isImageCreationCommand(text) {
   // Hinglish + English visual creation verbs (e.g. "1 red frari car bna", "ek sher banao", "draw a cat")
   const hasCreateVerb =
-    /\b(bna|bnaa|bnado|bnade|bnake|bana|banao|banado|banade|banake|bana\s*do|bana\s*de|bnva|bnvao|banwa|banwao|banvao|generate|create|draw|paint|sketch|render|imagine|design|make\s+an?\s+(?:image|photo|pic|picture|car|bike|logo|poster|wallpaper|portrait|art))\b/i.test(
+    /\b(bna|bnaa|bnado|bnade|bnake|bana|banao|banado|banade|banake|bana\s*do|bana\s*de|bnva|bnvao|banwa|banwao|banvao|generate|create|draw|paint|sketch|render|imagine|design|make)\b/i.test(
       text
     );
   const hasVisualKeyword =
@@ -24,13 +24,13 @@ function isImageCreationCommand(text) {
       text
     );
   const isPureCodeOrTextTask =
-    /\b(app|website|function|component|api|query|sql|html|css|js|javascript|react|node|express|program|script|essay|letter|email|resume|notes|summary|list|table)\b/i.test(
+    /\b(app|website|function|component|api|query|sql|html|css|js|javascript|react|node|express|python|java|program|script|essay|letter|email|resume|notes|summary|list|table|sentence|paragraph|story|poem)\b/i.test(
       text
     );
 
   if (isPureCodeOrTextTask && !hasVisualKeyword) return false;
-  if (isExplanatoryQuestion(text) && !hasVisualKeyword) return false;
-  return hasCreateVerb || (hasVisualKeyword && !isExplanatoryQuestion(text));
+  if (isExplanatoryQuestion(text)) return false;
+  return hasCreateVerb || hasVisualKeyword;
 }
 
 function localFastRoute(prompt, imageCount) {
@@ -58,10 +58,14 @@ function localFastRoute(prompt, imageCount) {
 
   if (imageCount === 1) {
     const wantsEditOrGen =
-      /\b(bna|bana|banao|bnva|banwa|generate|create|edit|face|lagao|laga|swap|portrait|style|convert|suit|background|change|restyle)\b/i.test(
+      /\b(bna|bnaa|bnado|bnade|bana|banao|bnva|banwa|generate|create|edit|face|lagao|laga|swap|portrait|style|convert|suit|background|change|restyle)\b/i.test(
         text
       );
-    if (wantsEditOrGen && !/\b(error|bug|fix|read|likha|kya\s+likha|explain|samjhao|check)\b/i.test(text)) {
+    const asksQuestionAboutPhoto =
+      /\b(error|bug|fix|read|likha|kya|kitne|kitna|kitni|kaun|kahan|who|what|which|where|how|why|explain|samjhao|check|analyze|describe|identify|tell)\b/i.test(
+        text
+      );
+    if (wantsEditOrGen && !asksQuestionAboutPhoto) {
       return {
         intent: "face_or_ref",
         referenceIndex: null,
@@ -130,7 +134,7 @@ Rules:
 
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
+    const timer = setTimeout(() => controller.abort(), 7000);
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
       {
