@@ -1,7 +1,7 @@
 // Main AI Ask Route — Ek single endpoint jo 0, 1, ya 2 photos + text lekar khud route karta hai
 import express from "express";
 import multer from "multer";
-import { pool } from "../config/db.js";
+import { getPool, markDbDown } from "../config/db.js";
 import { uploadBufferToCloudinary } from "../config/cloudinary.js";
 import { createMemoryChat, getMemoryChat, addMemoryMessage } from "../config/memoryStore.js";
 import { routeIntent } from "../services/routerAI.js";
@@ -20,7 +20,8 @@ const upload = multer({
  * Helper: DB (Neon SQL) ya Memory Store me message save karne ke liye
  */
 async function saveMessage({ chatId, sender, routeType, content, imageUrls, enhancedPrompt }) {
-  if (!pool) {
+  const db = getPool();
+  if (!db) {
     return addMemoryMessage(chatId, {
       sender,
       routeType,
@@ -30,22 +31,33 @@ async function saveMessage({ chatId, sender, routeType, content, imageUrls, enha
     });
   }
 
-  const res = await pool.query(
-    `INSERT INTO messages (chat_id, sender, route_type, content, image_urls, enhanced_prompt)
-     VALUES ($1, $2, $3, $4, $5::jsonb, $6)
-     RETURNING id, chat_id, sender, route_type, content, image_urls, enhanced_prompt, created_at`,
-    [
-      chatId,
-      sender,
-      routeType || "chat",
-      content || "",
-      JSON.stringify(imageUrls || []),
-      enhancedPrompt || null,
-    ]
-  );
+  try {
+    const res = await db.query(
+      `INSERT INTO messages (chat_id, sender, route_type, content, image_urls, enhanced_prompt)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+       RETURNING id, chat_id, sender, route_type, content, image_urls, enhanced_prompt, created_at`,
+      [
+        chatId,
+        sender,
+        routeType || "chat",
+        content || "",
+        JSON.stringify(imageUrls || []),
+        enhancedPrompt || null,
+      ]
+    );
 
-  await pool.query(`UPDATE chats SET updated_at = NOW() WHERE id = $1`, [chatId]);
-  return res.rows[0];
+    await db.query(`UPDATE chats SET updated_at = NOW() WHERE id = $1`, [chatId]);
+    return res.rows[0];
+  } catch (err) {
+    markDbDown(err);
+    return addMemoryMessage(chatId, {
+      sender,
+      routeType,
+      content,
+      imageUrls,
+      enhancedPrompt,
+    });
+  }
 }
 
 /**
@@ -72,7 +84,8 @@ router.post("/", upload.array("images", 2), async (req, res) => {
         : effectivePrompt;
     let history = [];
 
-    if (!pool) {
+    const db = getPool();
+    if (!db) {
       let chat = chatId ? getMemoryChat(chatId, workspaceId) : null;
       if (!chat) {
         chat = createMemoryChat(workspaceId, chatTitle);
@@ -82,30 +95,36 @@ router.post("/", upload.array("images", 2), async (req, res) => {
         history = chat.messages;
       }
     } else {
-      if (chatId) {
-        const existing = await pool.query(
-          `SELECT id, title FROM chats WHERE id = $1 AND workspace_id = $2`,
-          [chatId, workspaceId]
-        );
-        if (existing.rows.length > 0) {
-          chatTitle = existing.rows[0].title;
-          const histRes = await pool.query(
-            `SELECT sender, content FROM messages WHERE chat_id = $1 ORDER BY created_at ASC, id ASC`,
-            [chatId]
+      try {
+        if (chatId) {
+          const existing = await db.query(
+            `SELECT id, title FROM chats WHERE id = $1 AND workspace_id = $2`,
+            [chatId, workspaceId]
           );
-          history = histRes.rows;
-        } else {
-          chatId = null;
+          if (existing.rows.length > 0) {
+            chatTitle = existing.rows[0].title;
+            const histRes = await db.query(
+              `SELECT sender, content FROM messages WHERE chat_id = $1 ORDER BY created_at ASC, id ASC`,
+              [chatId]
+            );
+            history = histRes.rows;
+          } else {
+            chatId = null;
+          }
         }
-      }
 
-      if (!chatId) {
-        const created = await pool.query(
-          `INSERT INTO chats (workspace_id, title) VALUES ($1, $2) RETURNING id, title`,
-          [workspaceId, chatTitle]
-        );
-        chatId = created.rows[0].id;
-        chatTitle = created.rows[0].title;
+        if (!chatId) {
+          const created = await db.query(
+            `INSERT INTO chats (workspace_id, title) VALUES ($1, $2) RETURNING id, title`,
+            [workspaceId, chatTitle]
+          );
+          chatId = created.rows[0].id;
+          chatTitle = created.rows[0].title;
+        }
+      } catch (dbErr) {
+        markDbDown(dbErr);
+        const chat = createMemoryChat(workspaceId, chatTitle);
+        chatId = chat.id;
       }
     }
 

@@ -2,7 +2,7 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import { initDB, pool } from "./config/db.js";
+import { initDB, checkDbHealth } from "./config/db.js";
 import chatRoutes from "./routes/chatRoutes.js";
 import aiRoutes from "./routes/aiRoutes.js";
 
@@ -39,16 +39,7 @@ app.use(express.json({ limit: "10mb" }));
 
 // Health Check Route: Render server ko jagane aur DB status check karne ke liye
 app.get("/api/health", async (req, res) => {
-  let dbConnected = false;
-
-  if (pool) {
-    try {
-      await pool.query("SELECT 1");
-      dbConnected = true;
-    } catch {
-      dbConnected = false;
-    }
-  }
+  const dbConnected = await checkDbHealth();
 
   res.json({
     ok: true,

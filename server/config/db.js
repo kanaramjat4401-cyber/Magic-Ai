@@ -6,31 +6,58 @@ dotenv.config();
 
 const { Pool } = pg;
 
-// Agar .env me DATABASE_URL nahi hai ya example URL hai, toh check helper
 const dbUrl = process.env.DATABASE_URL?.trim();
 const isDbConfigured = Boolean(dbUrl && !dbUrl.includes("ep-example"));
 
-// Connection Pool banate hain (ek saath multiple SQL queries fast handle karne ke liye)
 export const pool = isDbConfigured
   ? new Pool({
       connectionString: dbUrl,
-      // Neon cloud database ke liye SSL zaroori hota hai
       ssl: { rejectUnauthorized: false },
+      connectionTimeoutMillis: 6000,
     })
   : null;
 
-/**
- * Server start hote hi check karega ki SQL tables ('chats' aur 'messages') bani hain ya nahi.
- * Agar nahi bani hongi, toh automatically bana dega.
- */
+if (pool) {
+  // Idle client error par Node process crash hone se bachane ke liye
+  pool.on("error", (err) => {
+    console.warn("⚠️ PostgreSQL pool warning:", err.message);
+  });
+}
+
+let dbReady = false;
+
+export function getPool() {
+  return pool && dbReady ? pool : null;
+}
+
+export function markDbDown(err) {
+  dbReady = false;
+  console.warn("⚠️ Neon DB unreachable (using memory fallback):", err?.message || "");
+}
+
+export async function checkDbHealth() {
+  if (!pool) {
+    dbReady = false;
+    return false;
+  }
+  try {
+    await pool.query("SELECT 1");
+    dbReady = true;
+    return true;
+  } catch (err) {
+    dbReady = false;
+    return false;
+  }
+}
+
 export async function initDB() {
   if (!pool) {
+    dbReady = false;
     console.log("⚠️  Neon DATABASE_URL abhi .env me set nahi hai (SQL mode pending).");
     return false;
   }
 
   try {
-    // 1. Chats Table: Har user (workspace_id) ke sidebar ki chat list yahan save hogi
     await pool.query(`
       CREATE TABLE IF NOT EXISTS chats (
         id SERIAL PRIMARY KEY,
@@ -41,7 +68,6 @@ export async function initDB() {
       );
     `);
 
-    // 2. Messages Table: Har chat ke andar ke user & AI messages + Cloudinary image URLs
     await pool.query(`
       CREATE TABLE IF NOT EXISTS messages (
         id SERIAL PRIMARY KEY,
@@ -55,16 +81,17 @@ export async function initDB() {
       );
     `);
 
-    // Sidebar me chats jaldi load karne ke liye index
     await pool.query(`
       CREATE INDEX IF NOT EXISTS idx_chats_workspace
       ON chats (workspace_id, updated_at DESC);
     `);
 
+    dbReady = true;
     console.log("✅ Neon PostgreSQL connected & tables ready!");
     return true;
   } catch (err) {
-    console.error("❌ Database connection error:", err.message);
+    dbReady = false;
+    console.error("⚠️ Database unavailable, running in memory fallback:", err.message);
     return false;
   }
 }

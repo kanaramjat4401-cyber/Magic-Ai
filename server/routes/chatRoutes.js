@@ -1,6 +1,6 @@
 // Chat History CRUD Routes — Sidebar list, Search, Click-to-Resume, Rename & Delete
 import express from "express";
-import { pool } from "../config/db.js";
+import { getPool, markDbDown } from "../config/db.js";
 import {
   listMemoryChats,
   getMemoryChat,
@@ -14,14 +14,15 @@ const router = express.Router();
 router.get("/", async (req, res) => {
   const workspaceId = req.query.workspaceId || "default";
   const q = (req.query.q || "").trim();
+  const db = getPool();
 
-  if (!pool) {
+  if (!db) {
     return res.json({ chats: listMemoryChats(workspaceId, q), storage: "memory" });
   }
 
   try {
     const result = q
-      ? await pool.query(
+      ? await db.query(
           `SELECT DISTINCT c.id, c.title, c.created_at, c.updated_at
            FROM chats c
            LEFT JOIN messages m ON m.chat_id = c.id
@@ -30,7 +31,7 @@ router.get("/", async (req, res) => {
            ORDER BY c.updated_at DESC`,
           [workspaceId, `%${q}%`]
         )
-      : await pool.query(
+      : await db.query(
           `SELECT id, title, created_at, updated_at
            FROM chats
            WHERE workspace_id = $1
@@ -40,7 +41,8 @@ router.get("/", async (req, res) => {
 
     res.json({ chats: result.rows, storage: "neon_postgres" });
   } catch (err) {
-    res.status(500).json({ error: "Failed to load chat history: " + err.message });
+    markDbDown(err);
+    res.json({ chats: listMemoryChats(workspaceId, q), storage: "memory" });
   }
 });
 
@@ -48,15 +50,16 @@ router.get("/", async (req, res) => {
 router.get("/:id", async (req, res) => {
   const workspaceId = req.query.workspaceId || "default";
   const chatId = req.params.id;
+  const db = getPool();
 
-  if (!pool) {
+  if (!db) {
     const chat = getMemoryChat(chatId, workspaceId);
     if (!chat) return res.status(404).json({ error: "Chat not found" });
     return res.json({ chat, messages: chat.messages });
   }
 
   try {
-    const chatRes = await pool.query(
+    const chatRes = await db.query(
       `SELECT id, title, created_at, updated_at FROM chats WHERE id = $1 AND workspace_id = $2`,
       [chatId, workspaceId]
     );
@@ -64,7 +67,7 @@ router.get("/:id", async (req, res) => {
       return res.status(404).json({ error: "Chat not found" });
     }
 
-    const msgRes = await pool.query(
+    const msgRes = await db.query(
       `SELECT id, chat_id, sender, route_type, content, image_urls, enhanced_prompt, created_at
        FROM messages
        WHERE chat_id = $1
@@ -74,7 +77,10 @@ router.get("/:id", async (req, res) => {
 
     res.json({ chat: chatRes.rows[0], messages: msgRes.rows });
   } catch (err) {
-    res.status(500).json({ error: "Failed to load messages: " + err.message });
+    markDbDown(err);
+    const chat = getMemoryChat(chatId, workspaceId);
+    if (!chat) return res.status(404).json({ error: "Chat not found" });
+    res.json({ chat, messages: chat.messages });
   }
 });
 
@@ -86,14 +92,15 @@ router.patch("/:id", async (req, res) => {
 
   if (!title) return res.status(400).json({ error: "Title is required" });
 
-  if (!pool) {
+  const db = getPool();
+  if (!db) {
     const chat = renameMemoryChat(chatId, workspaceId, title);
     if (!chat) return res.status(404).json({ error: "Chat not found" });
     return res.json({ chat });
   }
 
   try {
-    const result = await pool.query(
+    const result = await db.query(
       `UPDATE chats SET title = $1, updated_at = NOW()
        WHERE id = $2 AND workspace_id = $3
        RETURNING id, title, created_at, updated_at`,
@@ -104,7 +111,10 @@ router.patch("/:id", async (req, res) => {
     }
     res.json({ chat: result.rows[0] });
   } catch (err) {
-    res.status(500).json({ error: "Failed to rename chat: " + err.message });
+    markDbDown(err);
+    const chat = renameMemoryChat(chatId, workspaceId, title);
+    if (!chat) return res.status(404).json({ error: "Chat not found" });
+    res.json({ chat });
   }
 });
 
@@ -112,15 +122,16 @@ router.patch("/:id", async (req, res) => {
 router.delete("/:id", async (req, res) => {
   const workspaceId = req.query.workspaceId || "default";
   const chatId = req.params.id;
+  const db = getPool();
 
-  if (!pool) {
+  if (!db) {
     const ok = deleteMemoryChat(chatId, workspaceId);
     if (!ok) return res.status(404).json({ error: "Chat not found" });
     return res.json({ ok: true });
   }
 
   try {
-    const result = await pool.query(
+    const result = await db.query(
       `DELETE FROM chats WHERE id = $1 AND workspace_id = $2 RETURNING id`,
       [chatId, workspaceId]
     );
@@ -129,7 +140,10 @@ router.delete("/:id", async (req, res) => {
     }
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: "Failed to delete chat: " + err.message });
+    markDbDown(err);
+    const ok = deleteMemoryChat(chatId, workspaceId);
+    if (!ok) return res.status(404).json({ error: "Chat not found" });
+    res.json({ ok: true });
   }
 });
 
