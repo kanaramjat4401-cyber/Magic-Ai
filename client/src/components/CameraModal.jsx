@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, RotateCcw, Check, X } from "lucide-react";
 //kkkk
+const a = 15
 export default function CameraModal({ isOpen, onClose, onCapture }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
