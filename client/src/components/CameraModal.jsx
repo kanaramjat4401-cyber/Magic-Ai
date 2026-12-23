@@ -1,7 +1,7 @@
 // Live Webcam Selfie Modal — Browser getUserMedia API se seedha photo click karne ke liye
 import { useEffect, useRef, useState } from "react";
 import { Camera, RotateCcw, Check, X } from "lucide-react";
-
+//kkkk
 export default function CameraModal({ isOpen, onClose, onCapture }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
